@@ -145,18 +145,18 @@ public class MainHook implements IXposedHookZygoteInit, IXposedHookInitPackageRe
     }
 
     private static Drawable loadSystemRoamingIcon(Context ctx, Resources fallbackRes, String targetVpnName) {
-        try {
-            Resources sysUiRes = fallbackRes;
-            if (ctx != null) {
-                try {
-                    sysUiRes = ctx.getPackageManager().getResourcesForApplication(SYSTEMUI_PKG);
-                } catch (Throwable ignored) {
+        boolean dark = isDarkVariant(targetVpnName);
+        if (dark) {
+            try {
+                Resources sysUiRes = fallbackRes;
+                if (ctx != null) {
+                    try {
+                        sysUiRes = ctx.getPackageManager().getResourcesForApplication(SYSTEMUI_PKG);
+                    } catch (Throwable ignored) {
+                    }
                 }
-            }
-            if (sysUiRes != null) {
-                String[] candidates = selectRoamingCandidates(targetVpnName);
-                for (String candidate : candidates) {
-                    int roamId = sysUiRes.getIdentifier(candidate, "drawable", SYSTEMUI_PKG);
+                if (sysUiRes != null) {
+                    int roamId = sysUiRes.getIdentifier("stat_sys_data_connected_roam_darkmode", "drawable", SYSTEMUI_PKG);
                     if (roamId != 0) {
                         Drawable d = sysUiRes.getDrawable(roamId, ctx != null ? ctx.getTheme() : null);
                         if (d != null) {
@@ -164,33 +164,11 @@ public class MainHook implements IXposedHookZygoteInit, IXposedHookInitPackageRe
                         }
                     }
                 }
+            } catch (Throwable t) {
+                XposedBridge.log("VpnRoamIcon: loadSystemRoamingIcon failed, using drawn R: " + t.getMessage());
             }
-        } catch (Throwable t) {
-            XposedBridge.log("VpnRoamIcon: loadSystemRoamingIcon failed, using drawn R: " + t.getMessage());
         }
-        return makeRoamingIcon(fallbackRes, isDarkVariant(targetVpnName));
-    }
-
-    private static String[] selectRoamingCandidates(String targetVpnName) {
-        if ("stat_sys_vpn_darkmode".equals(targetVpnName)) {
-            return new String[]{
-                    "stat_sys_data_connected_roam_darkmode",
-                    "stat_sys_roaming_updated",
-                    "stat_sys_roaming"
-            };
-        }
-        if ("stat_sys_vpn_tint".equals(targetVpnName)) {
-            return new String[]{
-                    "stat_sys_data_connected_roam_tint",
-                    "stat_sys_roaming_updated",
-                    "stat_sys_roaming"
-            };
-        }
-        return new String[]{
-                "stat_sys_roaming_updated",
-                "stat_sys_roaming",
-                "stat_sys_data_connected_roam"
-        };
+        return makeRoamingIcon(fallbackRes, dark);
     }
 
     private static boolean isDarkVariant(String targetVpnName) {
@@ -201,17 +179,25 @@ public class MainHook implements IXposedHookZygoteInit, IXposedHookInitPackageRe
         float density = (res != null && res.getDisplayMetrics() != null)
                 ? res.getDisplayMetrics().density
                 : 3.0f;
-        int size = Math.max(18, Math.round(16f * density));
+        int size = Math.max(18, Math.round(14.5f * density));
         Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(darkIcon ? 0xCC000000 : 0xFFFFFFFF);
-        paint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTextSize(size * 0.78f);
-        Paint.FontMetrics fm = paint.getFontMetrics();
+
+        int fgColor = darkIcon ? 0xD9000000 : 0xF2FFFFFF;
+        Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bgPaint.setColor(fgColor);
+        float radius = size * 0.44f;
+        canvas.drawCircle(size / 2f, size / 2f, radius, bgPaint);
+
+        Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        textPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
+        textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        textPaint.setTextSize(size * 0.62f);
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
         float y = size / 2f - (fm.ascent + fm.descent) / 2f;
-        canvas.drawText("R", size / 2f, y, paint);
+        canvas.drawText("R", size / 2f, y, textPaint);
+
         return new BitmapDrawable(res, bmp);
     }
 }
